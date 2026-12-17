@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MikuMotion AI — Hatsune Miku Avatar Dance Workout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+        "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.1.5/lib/three-vrm.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">01</div>
+        <div>
+          <h1>MikuMotion <span class="accent">AI</span></h1>
+          <p class="subtitle">Hatsune Miku Avatar Dance Workout • Work 7</p>
+        </div>
+      </div>
+
+      <div class="mode-switcher" role="tablist" aria-label="Input Mode">
+        <button id="btnModeCamera" class="mode-btn active" data-mode="camera">
+          <span class="dot"></span> Live Camera
+        </button>
+        <button id="btnModeVideo" class="mode-btn" data-mode="video">
+          Video Clip
+        </button>
+        <button id="btnModeDemo" class="mode-btn" data-mode="demo">
+          Demo Dance
+        </button>
+      </div>
+
+      <div class="header-actions">
+        <label class="vrm-upload-btn" title="Optional: Load a custom Hatsune Miku .vrm 3D model">
+          <span>Load .VRM</span>
+          <input type="file" id="vrmInput" accept=".vrm" hidden />
+        </label>
+        <button id="btnResetAvatar" class="ghost-btn" title="Switch back to built-in Hatsune Miku 3D avatar">
+          Default Miku
+        </button>
+        <div id="aiStatusPill" class="status-pill loading">
+          <span class="pulse"></span>
+          <span id="aiStatusText">Loading AI Pose...</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- 3D Hatsune Miku Stage -->
+      <section class="stage-panel">
+        <canvas id="stageCanvas"></canvas>
+
+        <!-- Floating HUD: Motion Status & Combo -->
+        <div class="stage-hud-top">
+          <div class="hud-chip" id="motionStateChip">
+            <span class="hud-label">MOTION</span>
+            <span class="hud-value" id="motionStateText">READY</span>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-label">FPS</span>
+            <span class="hud-value mono" id="fpsValue">0</span>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-label">AVATAR</span>
+            <span class="hud-value" id="avatarNameText">Hatsune Miku (3D)</span>
+          </div>
+        </div>
+
+        <!-- Floating HUD: Energy Bar -->
+        <div class="energy-hud">
+          <div class="energy-header">
+            <span>DANCE ENERGY</span>
+            <span id="energyPercent" class="mono">0%</span>
+          </div>
+          <div class="energy-track">
+            <div id="energyFill" class="energy-fill"></div>
+          </div>
+        </div>
+
+        <!-- Camera View Presets -->
+        <div class="stage-controls">
+          <button class="cam-preset active" data-view="front">Front</button>
+          <button class="cam-preset" data-view="stage">Stage</button>
+          <button class="cam-preset" data-view="closeup">Upper Body</button>
+          <button id="btnToggleParticles" class="cam-preset active">Stage FX</button>
+        </div>
+
+        <!-- Center Overlay Banner (for Timer Complete / Loading) -->
+        <div id="stageBanner" class="stage-banner hidden">
+          <div class="banner-card">
+            <div class="banner-tag">WORKOUT COMPLETE!</div>
+            <h2 id="bannerTitle">Great Dance Session!</h2>
+            <div class="banner-stats">
+              <div><strong id="summaryScore">0</strong><span>Dance Score</span></div>
+              <div><strong id="summaryKcal">0.0</strong><span>Est. kcal</span></div>
+              <div><strong id="summaryActive">0s</strong><span>Active Time</span></div>
+            </div>
+            <button id="btnCloseBanner" class="primary-btn">Keep Dancing</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Camera / Video Feed, Timer, Motion Metrics -->
+      <aside class="sidebar">
+        <!-- Input Preview Card -->
+        <div class="card preview-card">
+          <div class="card-header">
+            <h2 id="previewTitle">Camera Input</h2>
+            <div class="card-toggles">
+              <label class="mini-toggle" title="Mirror webcam horizontally">
+                <input type="checkbox" id="chkMirror" checked />
+                <span>Mirror</span>
+              </label>
+              <label class="mini-toggle" title="Show AI pose skeleton overlay">
+                <input type="checkbox" id="chkSkeleton" checked />
+                <span>Skeleton</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="video-viewport">
+            <video id="webcamVideo" autoplay playsinline muted></video>
+            <video id="clipVideo" playsinline loop></video>
+            <canvas id="overlayCanvas"></canvas>
+            <div id="viewportPlaceholder" class="viewport-placeholder">
+              <div class="placeholder-icon">🎥</div>
+              <p id="placeholderText">Click <strong>Start Camera</strong> to control Hatsune Miku in real time.</p>
+            </div>
+          </div>
+
+          <!-- Camera Controls -->
+          <div id="cameraControls" class="control-row">
+            <button id="btnStartCamera" class="primary-btn full">Start Camera</button>
+            <button id="btnStopCamera" class="danger-btn full hidden">Stop Camera</button>
+          </div>
+
+          <!-- Video Clip Controls -->
+          <div id="videoControls" class="video-controls hidden">
+            <label class="primary-btn full upload-clip-label">
+              Upload Dance Video (.mp4 / .webm)
+              <input type="file" id="videoClipInput" accept="video/*" hidden />
+            </label>
+            <div class="clip-playback-row">
+              <button id="btnPlayPauseClip" class="secondary-btn" disabled>Play</button>
+              <button id="btnRestartClip" class="secondary-btn" disabled>Restart</button>
+              <select id="clipSpeedSelect" class="speed-select" title="Playback Speed">
+                <option value="0.5">0.5x</option>
+                <option value="0.75">0.75x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.25">1.25x</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Demo Dance Controls -->
+          <div id="demoControls" class="control-row hidden">
+            <select id="demoRoutineSelect" class="speed-select full">
+              <option value="idol">Miku Pop Idol Groove</option>
+              <option value="cardio">Aero Cardio Jumping Jacks</option>
+              <option value="wave">Cyber Arm Wave &amp; Sway</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Workout Timer Card -->
+        <div class="card timer-card">
+          <div class="card-header">
+            <h2>Workout Timer</h2>
+            <div class="timer-mode-tabs">
+              <button id="btnTimerCountdown" class="tab-pill active">Countdown</button>
+              <button id="btnTimerStopwatch" class="tab-pill">Stopwatch</button>
+            </div>
+          </div>
+
+          <div class="timer-display mono" id="timerDisplay">01:00</div>
+
+          <div id="timerPresets" class="preset-row">
+            <button class="preset-btn" data-sec="30">30s</button>
+            <button class="preset-btn active" data-sec="60">1m</button>
+            <button class="preset-btn" data-sec="180">3m</button>
+            <button class="preset-btn" data-sec="300">5m</button>
+          </div>
+
+          <div class="control-row">
+            <button id="btnTimerStart" class="primary-btn">Start</button>
+            <button id="btnTimerPause" class="secondary-btn" disabled>Pause</button>
+            <button id="btnTimerReset" class="ghost-btn">Reset</button>
+          </div>
+        </div>
+
+        <!-- Motion Detection Analytics Card -->
+        <div class="card metrics-card">
+          <div class="card-header">
+            <h2>Motion Detection</h2>
+            <span id="poseConfidenceBadge" class="badge">No Body</span>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <span class="metric-label">Dance Score</span>
+              <span class="metric-val mono accent" id="scoreVal">0</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Est. Calories</span>
+              <span class="metric-val mono pink" id="kcalVal">0.0</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Combo Streak</span>
+              <span class="metric-val mono" id="comboVal">x0</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Active Time</span>
+              <span class="metric-val mono" id="activeTimeVal">0s</span>
+            </div>
+          </div>
+
+          <div class="sensitivity-row">
+            <label for="smoothingRange">Avatar Smoothing</label>
+            <input type="range" id="smoothingRange" min="0.15" max="0.85" step="0.05" value="0.45" />
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
